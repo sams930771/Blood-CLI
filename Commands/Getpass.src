@@ -1,0 +1,79 @@
+Getpass = {}
+Getpass.New = function()
+    __getpass = function(app, params)
+        app.logger.add_debug("__rscanlib")
+        app.logger.add_debug("with params: " + str(params))
+        
+        metaxploit = include_lib("/lib/metaxploit.so")
+        if not metaxploit then
+            metaxploit = include_lib(current_path + "/metaxploit.so")
+        end if
+        if not metaxploit then exit("Error: Can't find metaxploit library in the /lib path or the current folder")
+        address = params.ip
+        net_session = metaxploit.net_use(address)
+        if not net_session then exit("Error: can't connect to net session")
+        metaLib = net_session.dump_lib
+        result = metaLib.overflow("0x6E25996", "imagepatic_tr_scroller32")
+        if not result then 
+            return true
+        end if
+        if typeof(result) != "file" then exit("Error: expected file, obtained: " + result)
+        if not result.is_folder then exit("Error: expected folder, obtained file: " + result.path)
+        if not result.has_permission("r") then exit("Error: can't access to " + result.path + ". Permission denied." )
+        AccessMailFile = function(homeFolder)
+            print("Accesing to Mail.txt files...\nSearching users...")
+            folders = homeFolder.get_folders
+            for user in folders
+                print("User: " + user.name +" found...")
+                subFolders = user.get_folders
+                mailFound = false
+                for subFolder in subFolders
+                    if subFolder.name == "Config" then
+                        files = subFolder.get_files
+                        for file in files
+                            if file.name == "Mail.txt" then
+                                if not file.has_permission("r") then print("failed. Can't access to file contents. Permission denied")
+                                print("success! Printing file contents...\n" + file.get_content)
+                                mailFound = true
+                            end if
+                        end for
+                    end if
+                end for
+                if not mailFound then print("Mail file not found.")
+            end for
+            if folders.len == 0 then print("No users found. Program aborted")
+        end function
+        
+        if result.path == "/home" then
+            AccessMailFile(result)
+        else
+            print("Searching home folder...")
+            while not result.path == "/"
+                result = result.parent
+            end while
+            
+            folders = result.get_folders
+            for folder in folders
+                if folder.path == "/home" then
+                    AccessMailFile(folder)
+                    exit
+                end if
+            end for
+        end if
+    end function
+        
+    return Command.New({
+        "alias": "getpass",
+        "func_ptr": @__getpass,
+        "description": "Scans the libraries for vulnerabilities and exploits them if possible for root access or other benefits.",
+        "inject": [ "logger", "state" ],
+        "params": {
+            "ip": CommandParam.New({
+                "description": "he target IP to steal from.",
+                "type": "net_address",
+                "position": 0,
+            }),
+        },
+    })
+end function
+

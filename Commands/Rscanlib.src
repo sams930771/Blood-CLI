@@ -1,0 +1,135 @@
+Rscanlib = {}
+Rscanlib.New = function
+	__rscanlib = function(app, params)
+		app.logger.add_debug "__rscanlib"
+		app.logger.add_debug "with params: " + str(params)
+		// command scanlib
+
+		ip = params.ip
+		port = params.port
+		pass = params.pass
+
+		metaxploit = include_lib("/lib/metaxploit.so")
+		crypto = include_lib("/lib/crypto.so")
+		if not metaxploit then exit("Error: Missing metaxploit library")
+		print "Scanning memory address..."
+		NetSession = metaxploit.net_use(ip, port)
+		if not NetSession then exit("Cant connect")
+		metaLib = NetSession.dump_lib
+		listMem = metaxploit.scan(metaLib)
+		index = 1
+		for itemMem in listMem
+			print index + ": [" + itemMem + "]"
+			index += 1
+		end for
+		if listMem.len == 0 then exit("Scan completed: No issues detected.")
+		while true
+		print "Scan completed: detected issues in " + listMem.len + " memory zones."
+			option = ""
+			inputOk = false
+			while (not inputOk)
+				option = user_input("[X - Back] Select memory index: ")
+				if option == "X" or option == "x" then
+					return true
+				else
+					option = option.to_int
+					if typeof(option) != "number" or (option < 1 or option > listMem.len) then
+						print "Invalid input. Type a valid number"
+					else
+						inputOk = true
+					end if
+				end if
+			end while
+			print "Scanning for vulnerabilities at memory zone: " + listMem[option - 1]
+			memory = listMem[option - 1]
+			target_data = metaxploit.scan_address(metaLib, listMem[option - 1])
+			// print(target_data)
+			target_data = target_data.split("Unsafe check")
+			// print(target_data)
+			for vuln in target_data
+				if vuln == target_data[0] then continue
+				vuln = vuln[vuln.indexOf("<b>") + 3 : vuln.indexOf("</b>")]
+				// print(vuln.indexOf("<b>"))
+				// print(vuln.indexOf("</b>"))
+
+				print vuln[vuln.indexOf("<b>") + 3 : vuln.indexOf("</b>")]
+				result = metaLib.overflow(memory, vuln)
+				typeObject = typeof(result)
+				vectors = []
+				if typeObject == "number" then
+					vectors.push "pw_change"
+				else if typeObject == "shell" then
+					vectors.push "shell"
+				else if typeObject == "computer" then
+					vectors.push "computer"
+				else if typeObject == "file" then
+					vectors.push "file"
+				end if
+				if vectors.indexOf("pw_change") != null then
+					print "Attack vectors include password change."
+				else if vectors.indexOf("shell") != null then
+					print "Attack vectors include shell."
+				else if vectors.indexOf("computer") != null then
+					print "Attack vectors include computer"
+				else if vectors.indexOf("file") != null then
+					print "Attack vectors include file"
+				else if result == null then // may not be stable.
+					continue // 
+				end if // 
+				print vuln
+				if typeObject == "shell" then
+					IC = host_computer(get_shell)
+					inject = IC.File("/bin/watcher")
+					get_shell.scp "/bin/watcher", "/home/guest", result
+					get_shell.scp "/uk", "/home/guest", result
+					// IC.create_folder("home/guest/watcher").move("/home/guest/.w")
+					// IC.File("/home/guest/.w")
+					result.shell.launch/bin/bash
+				end if
+				if typeObject == "computer" then
+					opt = user_input("Would you like to borke the system?(y/n)")
+					c = host_computer(get_shell)
+					if opt == "Y" or opt == "y" then
+						fc = c.File("/sys").delete
+						fc = c.File("/boot").delete
+						print("System pwned.")
+						return true
+					end if
+					result.shell.launch/bin/bash
+				end if
+			end for
+		end while
+
+		return true
+	end function
+	return Command.New({
+		"alias": "rscanlib",
+		"func_ptr": @__rscanlib,
+		"description": "Scans the libraries for vulnerabilities and exploits them if possible for root access or other benefits.",
+		"inject": [
+			"logger",
+			"state",
+		],
+		"params": {
+			"ip": CommandParam.New({
+				"description": "The target IP to scan.",
+				"type": "net_address",
+				"position": 0,
+			}),
+			"port": CommandParam.New({
+				"description": "The target port to scan.",
+				"optional": true,
+				"type": "number",
+				"default": "",
+				"position": 1,
+			}),
+			"pass": CommandParam.New({
+				"description": "The password for authentication.",
+				"type": "string",
+				"optional": true,
+				"default": "",
+				"position": 2,
+			}),
+		},
+	})
+end function

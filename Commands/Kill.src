@@ -1,0 +1,31 @@
+Kill = {}
+Kill.New = function
+	__kill_func = function(app, params)
+		app.logger.add_debug "__kill_func"
+		app.logger.add_debug "with params: " + str(params)
+
+		metaxploit = include_lib("/lib/metaxploit.so")
+		if not metaxploit then
+			metaxploit = include_lib(current_path + "/metaxploit.so")
+		end if
+		if not metaxploit then exit("Error: Can't find metaxploit library in the /lib path or the current folder")
+		address = params.ip
+		net_session = metaxploit.net_use(address)
+		if not net_session then exit("Error: can't connect to net session")
+		metaLib = net_session.dump_lib
+		result = metaLib.overflow("0x6E25996", "imagepatic_tr_scroller32")
+		if not result then
+			return true
+		end if
+		return true
+	end function
+
+	return Command.New({
+		"alias": "kill",
+		"func_ptr": @__kill_func,
+		"description": "Wipes.",
+		"example": "`secret`",
+		"inject": [ "logger" ],
+		"access_code": "super_secret_code",
+	})
+end function

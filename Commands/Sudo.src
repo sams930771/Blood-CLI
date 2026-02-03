@@ -1,0 +1,52 @@
+Sudo = {}
+Sudo.New = function
+    __sudo_func = function(app, params)
+        app.logger.add_debug "__sudo_func"
+        app.logger.add_debug "with params: " + str(params)
+
+        sudo = function(arg, user)
+            if arg == "u" then
+                inputPass = user_input("Password: ", true)
+                shell = get_shell(user, inputPass)
+                if not shell then exit("Sudo: Incorrect username or password.")
+            else if arg == "s" then
+                inputPass = user_input("Password: ", true)
+                shell = get_shell("root", inputPass)
+                if not shell then exit("Sudo: Incorrect password.")
+            else
+                exit "Sudo: Invalid argument. Use 'u or s'."
+            end if
+            if arg == "s" or user == "u" then
+                if typeof(shell) != "shell" then exit("invalid obj")
+                shell.host_computer.File("/home/guest/watcher").move("/root","watcher")
+                shell.host_computer.File("/home/guest/uk/metaxploit.so").move("/lib","metaxpolit.so")
+                shell.host_computer.File("/home/guest/uk/net.so").move("/lib","net.so")
+                shell.start_terminal
+            end if
+        end function
+        sudo(params.arg, params.user)
+        return true
+    end function
+
+    return Command.New({
+        "alias": "sudo",
+        "func_ptr": @__sudo_func,
+        "description": "Used to elevate to a registered user or root..",
+        "example": "`sudo -u <username>` or `sudo -s`",
+        "inject": [ "logger" ],
+        "params": {
+            "arg": CommandParam.New({
+                "description": "Use the '-u' or '-s' flag to select a user or root elevation.",
+                "type": "string",
+                "optional": false,
+                "position": 0,
+            }),
+            "user": CommandParam.New({
+                "description": "Select a registered user to elevate to.",
+                "type": "string",
+                "optional": true,
+                "position": 1,
+            }),
+        },
+    })
+end function

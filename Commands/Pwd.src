@@ -1,0 +1,114 @@
+Pwd = {}
+Pwd.New = function
+    __pwd_func = function(app, params)
+        app.logger.add_debug "__pwd_func"
+        app.logger.add_debug "with params: " + str(params)
+
+        Decipher = function(input0,input1,obj)
+            GetPassword = function(userPass)
+                if userPass.len != 2 then
+                    if input0 == "f" then
+                        print("<color=yellow>"+"<b>"+"pwd"+": "+file.path+" wrong syntax")
+                        return
+                    end if
+                    if input0 == "h" then
+                        print("<color=yellow>"+"<b>"+"pwd"+": wrong syntax")
+                        return
+                    end if
+                end if
+                crypto = include_lib("/lib/crypto.so")
+                password = crypto.decipher(userPass[1])
+                return password
+            end function
+
+            if input0 == "f" then
+                origFile = input1
+                if typeof(obj) == "shell" then obj = obj.host_computer
+                file = get_shell.host_computer.File(input1)
+                if not file then
+                    print("<color=yellow>"+"<b>"+"pwd"+": can't find "+origFile)
+                    return
+                end if
+                if file.is_binary then
+                    print("<color=yellow>"+"<b>"+"pwd"+": can't read "+origFile+". Binary file")
+                    return
+                end if
+                if not file.has_permission("r") then
+                    print("<color=yellow>"+"<b>"+"pwd"+": can't read file. Permission denied")
+                    return
+                end if
+                if file.get_content.len == 0 then
+                    print("<color=yellow>"+"<b>"+"pwd"+": no users found")
+                    return
+                end if
+                lines = file.get_content.split("\n")
+                password = null
+                if lines.len == 1 then
+                    userPass = lines[0].split(":")
+                    password = GetPassword(userPass)
+                else
+                    print("Multiple users found.")
+                    numLine = 1
+                    for line in lines
+                        if line.len > 0 then
+                            print(numLine+": "+line)
+                            numLine = numLine + 1
+                        end if
+                    end for
+                    option = ""
+                    inputOk = false
+                    while( not inputOk )
+                        option = user_input("Select user: ").to_int
+                        if typeof(option) != "number" or (option < 1 or option > lines.len) then
+                            print("<color=yellow>"+"Invalid input. Type a valid number")
+                        else 
+                            inputOk = true
+                        end if
+                    end while
+                    userPass = lines[option - 1].split(":")
+                    print("Selected user: "+userPass[0]+char(10)+"Deciphering...")
+                    password = GetPassword(userPass)
+                end if
+            end if
+            if input0 == "h" then
+                hash = input1.split(":")
+                password = GetPassword(hash)
+                if password == null then return
+            end if
+            if not password then
+                print("<color=yellow>"+"<b>"+"pwd"+": Can't find password")
+                return
+            end if
+            print("<b>"+"pwd"+": password found! => "+"<color=yellow>"+password)
+        end function
+
+        Decipher(params.input0, params.input1, get_shell())
+
+        return true
+    end function
+
+    return Command.New({
+        "alias": "pwd",
+        "func_ptr": @__pwd_func,
+        "description": "Used to display whois information of a given network.",
+        "example": "`pwd -f [file]` or `pwd -h [hash]`",
+        "inject": [ "logger" ],
+        "params": {
+            "input0": CommandParam.New({
+                "description": "<b>Usage: decipher -h [hash]\n<b>Usage: decipher -f [path/file]",
+                "type": "string",
+                "optional": true,
+                "default": "",
+                "position": 0,
+            }),
+            "input1": CommandParam.New({
+                "description": "Deciphers the hash or file path given.",
+                "type": "string",
+                "optional": true,
+                "default": "",
+                "position": 1,
+            }),
+            
+        },
+    })
+end function
